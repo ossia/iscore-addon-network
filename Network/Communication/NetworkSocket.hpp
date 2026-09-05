@@ -26,6 +26,8 @@ public:
 
   void connected() W_SIGNAL(connected);
   void messageReceived(NetworkMessage m) W_SIGNAL(messageReceived, m);
+  //! The connection could not be established or was lost
+  void failed(QString reason) W_SIGNAL(failed, reason);
 
 private:
   void init();

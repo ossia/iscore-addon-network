@@ -25,6 +25,7 @@
 #include <QMessageBox>
 #include <QPair>
 #include <QTcpSocket>
+#include <QTimer>
 #include <qnamespace.h>
 
 #include <Network/Client/LocalClient.hpp>
@@ -140,6 +141,9 @@ bool NetworkApplicationPlugin::handleLoading()
 void NetworkApplicationPlugin::setupClientConnection(
     QString name, QString ip, int port, QMap<QString, QByteArray>)
 {
+  // A connection attempt still pending is abandoned: whoever waited for it is told
+  if(auto done = std::exchange(m_onJoinDone, {}))
+    done(false);
   m_sessionBuilder = std::make_unique<ClientSessionBuilder>(context, ip, port);
 
   connect(m_sessionBuilder.get(), &ClientSessionBuilder::sessionReady, this, [&]() {
@@ -171,8 +175,21 @@ void NetworkApplicationPlugin::joinSession(
     return;
   }
 
-  m_onJoinDone = std::move(done);
   setupClientConnection(QString{}, dial.ip(), dial.port(), {});
+  m_onJoinDone = std::move(done);
+
+  // A host that never answers would otherwise leave the caller waiting forever
+  const QString where = QStringLiteral("%1:%2").arg(dial.ip()).arg(dial.port());
+  QTimer::singleShot(15000, this, [this, where, parent] {
+    if(!m_sessionBuilder || !m_onJoinDone)
+      return;
+    m_sessionBuilder.reset();
+    QMessageBox::warning(
+        parent, tr("Could not join the session"),
+        tr("No session answered at %1.").arg(where));
+    if(auto done = std::exchange(m_onJoinDone, {}))
+      done(false);
+  });
 }
 
 void NetworkApplicationPlugin::setupPlayerConnection(

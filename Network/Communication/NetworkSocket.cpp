@@ -30,7 +30,12 @@ NetworkSocket::NetworkSocket(QString ip, int port, QObject* parent)
     ip.remove("::ffff:");
   else if(ip == "::1")
     ip = "127.0.0.1";
-  m_socket->open(QUrl("ws://" + ip + ":" + QString::number(port)));
+
+  // open() reports an invalid address before it returns: let the caller connect
+  // to failed() first.
+  const QUrl url{"ws://" + ip + ":" + QString::number(port)};
+  QMetaObject::invokeMethod(
+      m_socket, [socket = m_socket, url] { socket->open(url); }, Qt::QueuedConnection);
 }
 
 void NetworkSocket::sendMessage(const NetworkMessage& mess)
@@ -50,7 +55,10 @@ void NetworkSocket::init()
 #else
       &QWebSocket::errorOccurred,
 #endif
-      this, [this]() { qDebug() << "Error: " << m_socket->errorString(); });
+      this, [this]() {
+    qDebug() << "Error: " << m_socket->errorString();
+    failed(m_socket->errorString());
+  });
   connect(m_socket, &QWebSocket::connected, this, [this]() {
     qDebug() << "WS Connected";
     connected();

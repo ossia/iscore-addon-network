@@ -15,6 +15,7 @@
 namespace Network
 {
 IpDialog::IpDialog(QWidget* parent)
+    : QDialog{parent}
 {
   setLayout(new QVBoxLayout);
   auto widg = new QWidget;
@@ -49,7 +50,7 @@ const QString& IpDialog::ip() const
 
 void IpDialog::accepted()
 {
-  m_ip = m_ipBox->text();
+  m_ip = m_ipBox->text().trimmed();
 
   m_port = m_portBox->value();
   accept();
