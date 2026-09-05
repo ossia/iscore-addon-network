@@ -38,6 +38,7 @@
 #include <Network/Session/MasterSession.hpp>
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 #if defined(OSSIA_DNSSD)
@@ -146,13 +147,32 @@ void NetworkApplicationPlugin::setupClientConnection(
       panel->networkPluginReady();
 
     m_sessionBuilder.reset();
+    if(auto done = std::exchange(m_onJoinDone, {}))
+      done(true);
   });
   connect(m_sessionBuilder.get(), &ClientSessionBuilder::sessionFailed, this, [&]() {
     m_sessionBuilder.reset();
+    if(auto done = std::exchange(m_onJoinDone, {}))
+      done(false);
   });
   connect(m_sessionBuilder.get(), &ClientSessionBuilder::connected, this, [&]() {
     m_sessionBuilder->initiateConnection();
   });
+}
+
+void NetworkApplicationPlugin::joinSession(
+    QWidget* parent, std::function<void(bool)> done)
+{
+  IpDialog dial{parent};
+  if(!dial.exec())
+  {
+    if(done)
+      done(false);
+    return;
+  }
+
+  m_onJoinDone = std::move(done);
+  setupClientConnection(QString{}, dial.ip(), dial.port(), {});
 }
 
 void NetworkApplicationPlugin::setupPlayerConnection(

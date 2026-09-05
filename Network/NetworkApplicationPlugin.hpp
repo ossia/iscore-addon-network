@@ -1,6 +1,8 @@
 #pragma once
 #include <score/plugins/application/GUIApplicationPlugin.hpp>
+#include <score/plugins/application/NetworkSessionInterface.hpp>
 
+#include <functional>
 #include <memory>
 #include <verdigris>
 
@@ -15,6 +17,7 @@ class ClientSessionBuilder;
 class NetworkApplicationPlugin
     : public QObject
     , public score::GUIApplicationPlugin
+    , public score::NetworkSessionInterface
 {
   W_OBJECT(NetworkApplicationPlugin)
 
@@ -24,6 +27,8 @@ public:
 
   void on_createdDocument(score::Document& doc) override;
   bool handleLoading() override;
+
+  void joinSession(QWidget* parent, std::function<void(bool)> done) override;
 
   void
   setupClientConnection(QString name, QString ip, int port, QMap<QString, QByteArray>);
@@ -36,6 +41,8 @@ private:
   void do_makeServer(score::Document& doc);
   GUIElements makeGUIElements() override;
   std::unique_ptr<ClientSessionBuilder> m_sessionBuilder;
+  //! Reports the outcome of a join started through joinSession()
+  std::function<void(bool)> m_onJoinDone;
 
   QString m_arg_net_join;
   QString m_arg_net_host;
