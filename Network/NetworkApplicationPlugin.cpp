@@ -24,6 +24,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPair>
+#include <QPointer>
 #include <QTcpSocket>
 #include <QTimer>
 #include <qnamespace.h>
@@ -178,18 +179,33 @@ void NetworkApplicationPlugin::joinSession(
   setupClientConnection(QString{}, dial.ip(), dial.port(), {});
   m_onJoinDone = std::move(done);
 
-  // A host that never answers would otherwise leave the caller waiting forever
+  // A host that never answers, or stops in the middle of the document, would
+  // otherwise leave the caller waiting forever. A slow transfer is not a failure.
+  auto limit = new QTimer{m_sessionBuilder.get()};
+  limit->setSingleShot(true);
+  auto answered = std::make_shared<bool>(false);
+  connect(
+      m_sessionBuilder.get(), &ClientSessionBuilder::dataReceived, limit,
+      [limit, answered] {
+    *answered = true;
+    limit->start(30000);
+  });
+
   const QString where = QStringLiteral("%1:%2").arg(dial.ip()).arg(dial.port());
-  QTimer::singleShot(15000, this, [this, where, parent] {
-    if(!m_sessionBuilder || !m_onJoinDone)
+  connect(limit, &QTimer::timeout, this, [this, where, answered, parent = QPointer{parent}] {
+    // The session's document is being loaded
+    if(m_sessionBuilder->builtSession())
       return;
+    const QString reason
+        = *answered ? tr("The session at %1 stopped answering.").arg(where)
+                    : tr("No session answered at %1.").arg(where);
+    auto done = std::exchange(m_onJoinDone, {});
     m_sessionBuilder.reset();
-    QMessageBox::warning(
-        parent, tr("Could not join the session"),
-        tr("No session answered at %1.").arg(where));
-    if(auto done = std::exchange(m_onJoinDone, {}))
+    QMessageBox::warning(parent, tr("Could not join the session"), reason);
+    if(done)
       done(false);
   });
+  limit->start(15000);
 }
 
 void NetworkApplicationPlugin::setupPlayerConnection(

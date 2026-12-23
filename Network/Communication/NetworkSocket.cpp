@@ -73,6 +73,7 @@ void NetworkSocket::init()
 
         messageReceived(m);
       });
+  connect(m_socket, &QWebSocket::binaryFrameReceived, this, [this] { dataReceived(); });
 
   // m_socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
 }

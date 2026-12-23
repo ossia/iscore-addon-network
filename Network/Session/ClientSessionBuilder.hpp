@@ -30,6 +30,7 @@ class ClientSessionBuilder final : public QObject
   W_OBJECT(ClientSessionBuilder)
 public:
   ClientSessionBuilder(const score::GUIApplicationContext&, QString ip, int port);
+  ~ClientSessionBuilder();
 
   void initiateConnection();
   ClientSession* builtSession() const;
@@ -40,6 +41,7 @@ public:
   W_SLOT(on_messageReceived)
 
   void connected() W_SIGNAL(connected);
+  void dataReceived() W_SIGNAL(dataReceived);
   void sessionReady() W_SIGNAL(sessionReady);
   void sessionFailed() W_SIGNAL(sessionFailed);
 
