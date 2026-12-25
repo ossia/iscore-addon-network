@@ -41,6 +41,22 @@ ClientSessionBuilder::ClientSessionBuilder(
       &ClientSessionBuilder::on_messageReceived);
   connect(
       m_mastersocket, &NetworkSocket::connected, this, &ClientSessionBuilder::connected);
+  connect(
+      m_mastersocket, &NetworkSocket::dataReceived, this,
+      &ClientSessionBuilder::dataReceived);
+  connect(m_mastersocket, &NetworkSocket::failed, this, [this](const QString& reason) {
+    qDebug() << "Could not join the session:" << reason;
+    // Once the document is being loaded, the result of the load decides
+    if(!m_session)
+      sessionFailed();
+  });
+}
+
+ClientSessionBuilder::~ClientSessionBuilder()
+{
+  // Otherwise the socket belongs to the session
+  if(!m_session)
+    m_mastersocket->deleteLater();
 }
 
 void ClientSessionBuilder::initiateConnection()

@@ -178,3 +178,12 @@ endif()
 
 
 setup_score_plugin(${PROJECT_NAME})
+
+if(SCORE_TESTING AND COMMAND score_add_test)
+  score_add_test(test_network_join_session GUI
+    SOURCES Tests/JoinSessionTest.cpp
+    PLUGINS score_addon_network score_plugin_scenario score_lib_process)
+  # score_test_fixtures is declared after the add-ons.
+  target_include_directories(test_network_join_session PRIVATE
+    "${SCORE_ROOT_SOURCE_DIR}/tests/fixtures")
+endif()

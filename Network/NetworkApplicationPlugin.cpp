@@ -24,7 +24,9 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPair>
+#include <QPointer>
 #include <QTcpSocket>
+#include <QTimer>
 #include <qnamespace.h>
 
 #include <Network/Client/LocalClient.hpp>
@@ -38,6 +40,7 @@
 #include <Network/Session/MasterSession.hpp>
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 #if defined(OSSIA_DNSSD)
@@ -139,6 +142,9 @@ bool NetworkApplicationPlugin::handleLoading()
 void NetworkApplicationPlugin::setupClientConnection(
     QString name, QString ip, int port, QMap<QString, QByteArray>)
 {
+  // A connection attempt still pending is abandoned: whoever waited for it is told
+  if(auto done = std::exchange(m_onJoinDone, {}))
+    done(false);
   m_sessionBuilder = std::make_unique<ClientSessionBuilder>(context, ip, port);
 
   connect(m_sessionBuilder.get(), &ClientSessionBuilder::sessionReady, this, [&]() {
@@ -146,13 +152,60 @@ void NetworkApplicationPlugin::setupClientConnection(
       panel->networkPluginReady();
 
     m_sessionBuilder.reset();
+    if(auto done = std::exchange(m_onJoinDone, {}))
+      done(true);
   });
   connect(m_sessionBuilder.get(), &ClientSessionBuilder::sessionFailed, this, [&]() {
     m_sessionBuilder.reset();
+    if(auto done = std::exchange(m_onJoinDone, {}))
+      done(false);
   });
   connect(m_sessionBuilder.get(), &ClientSessionBuilder::connected, this, [&]() {
     m_sessionBuilder->initiateConnection();
   });
+}
+
+void NetworkApplicationPlugin::joinSession(
+    QWidget* parent, std::function<void(bool)> done)
+{
+  IpDialog dial{parent};
+  if(!dial.exec())
+  {
+    if(done)
+      done(false);
+    return;
+  }
+
+  setupClientConnection(QString{}, dial.ip(), dial.port(), {});
+  m_onJoinDone = std::move(done);
+
+  // A host that never answers, or stops in the middle of the document, would
+  // otherwise leave the caller waiting forever. A slow transfer is not a failure.
+  auto limit = new QTimer{m_sessionBuilder.get()};
+  limit->setSingleShot(true);
+  auto answered = std::make_shared<bool>(false);
+  connect(
+      m_sessionBuilder.get(), &ClientSessionBuilder::dataReceived, limit,
+      [limit, answered] {
+    *answered = true;
+    limit->start(30000);
+  });
+
+  const QString where = QStringLiteral("%1:%2").arg(dial.ip()).arg(dial.port());
+  connect(limit, &QTimer::timeout, this, [this, where, answered, parent = QPointer{parent}] {
+    // The session's document is being loaded
+    if(m_sessionBuilder->builtSession())
+      return;
+    const QString reason
+        = *answered ? tr("The session at %1 stopped answering.").arg(where)
+                    : tr("No session answered at %1.").arg(where);
+    auto done = std::exchange(m_onJoinDone, {});
+    m_sessionBuilder.reset();
+    QMessageBox::warning(parent, tr("Could not join the session"), reason);
+    if(done)
+      done(false);
+  });
+  limit->start(15000);
 }
 
 void NetworkApplicationPlugin::setupPlayerConnection(
@@ -191,12 +244,11 @@ void NetworkApplicationPlugin::do_makeServer(score::Document& doc)
   const auto& ctx = doc.context();
   NetworkDocumentPlugin* plug = ctx.findPlugin<NetworkDocumentPlugin>();
   qDebug() << Q_FUNC_INFO << (QObject*)plug;
-  if(m_arg_net_host.isEmpty())
-    m_arg_net_host = "9090";
+  const int port = m_arg_net_host.isEmpty() ? 9090 : m_arg_net_host.toInt();
 
   if(plug)
   {
-    auto clt = new LocalClient(m_arg_net_host.toInt(), Id<Client>(0));
+    auto clt = new LocalClient(port, Id<Client>(0));
     clt->setName(tr("Master"));
     auto serv = new MasterSession(ctx, clt, Id<Session>(1234));
     auto editpol = new MasterEditionPolicy{serv, ctx};
@@ -206,7 +258,7 @@ void NetworkApplicationPlugin::do_makeServer(score::Document& doc)
   }
   else
   {
-    auto clt = new LocalClient(m_arg_net_host.toInt(), Id<Client>(0));
+    auto clt = new LocalClient(port, Id<Client>(0));
     clt->setName(tr("Master"));
     auto serv = new MasterSession(ctx, clt, Id<Session>(1234));
     auto policy = new MasterEditionPolicy{serv, ctx};
