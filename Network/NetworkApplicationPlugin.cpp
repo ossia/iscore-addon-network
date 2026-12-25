@@ -244,12 +244,11 @@ void NetworkApplicationPlugin::do_makeServer(score::Document& doc)
   const auto& ctx = doc.context();
   NetworkDocumentPlugin* plug = ctx.findPlugin<NetworkDocumentPlugin>();
   qDebug() << Q_FUNC_INFO << (QObject*)plug;
-  if(m_arg_net_host.isEmpty())
-    m_arg_net_host = "9090";
+  const int port = m_arg_net_host.isEmpty() ? 9090 : m_arg_net_host.toInt();
 
   if(plug)
   {
-    auto clt = new LocalClient(m_arg_net_host.toInt(), Id<Client>(0));
+    auto clt = new LocalClient(port, Id<Client>(0));
     clt->setName(tr("Master"));
     auto serv = new MasterSession(ctx, clt, Id<Session>(1234));
     auto editpol = new MasterEditionPolicy{serv, ctx};
@@ -259,7 +258,7 @@ void NetworkApplicationPlugin::do_makeServer(score::Document& doc)
   }
   else
   {
-    auto clt = new LocalClient(m_arg_net_host.toInt(), Id<Client>(0));
+    auto clt = new LocalClient(port, Id<Client>(0));
     clt->setName(tr("Master"));
     auto serv = new MasterSession(ctx, clt, Id<Session>(1234));
     auto policy = new MasterEditionPolicy{serv, ctx};
